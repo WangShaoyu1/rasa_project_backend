@@ -1,0 +1,70 @@
+version: '3.8'
+
+services:
+  # PostgreSQL数据库
+  postgres:
+    image: postgres:15
+    container_name: smart-home-postgres
+    environment:
+      POSTGRES_DB: smart_home_db
+      POSTGRES_USER: smart_home_user
+      POSTGRES_PASSWORD: smart_home_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - smart-home-network
+
+  # Redis缓存（用于会话管理）
+  redis:
+    image: redis:7-alpine
+    container_name: smart-home-redis
+    ports:
+      - "6379:6379"
+    networks:
+      - smart-home-network
+
+  # 后端API服务
+  backend:
+    build:
+      context: ../backend/smart-home-api
+      dockerfile: ../../docker/Dockerfile.backend
+    container_name: smart-home-backend
+    ports:
+      - "5000:5000"
+    environment:
+      - DATABASE_URL=postgresql://smart_home_user:smart_home_password@postgres:5432/smart_home_db
+      - REDIS_URL=redis://redis:6379/0
+      - FLASK_ENV=development
+    depends_on:
+      - postgres
+      - redis
+    volumes:
+      - ../data:/app/data
+    networks:
+      - smart-home-network
+
+  # 前端管理后台
+  frontend:
+    build:
+      context: ../frontend/smart-home-admin
+      dockerfile: ../../docker/Dockerfile.frontend
+    container_name: smart-home-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_API_URL=http://localhost:5000
+    depends_on:
+      - backend
+    networks:
+      - smart-home-network
+
+volumes:
+  postgres_data:
+
+networks:
+  smart-home-network:
+    driver: bridge
+
